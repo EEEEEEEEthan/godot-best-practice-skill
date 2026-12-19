@@ -1,36 +1,33 @@
-# 访问 unique 节点：直接用 `%`，有性能问题才 `@onready`
+# 访问 unique 节点：默认直接用 `%`，热频代码按需 `@onready`
 
 ## 默认
 
-子节点用场景 unique 名时，**直接 `%UniqueName`**。尽可能不用 `@onready`。`%` 只解析**本 tscn** 里的 unique 节点，不能跨进子 tscn 或外部 tscn，见 [unique-name-only-within-same-tscn.md](unique-name-only-within-same-tscn.md)。
+子节点用场景 unique 名时，**直接 `%UniqueName`**，尽量不用 `@onready`。`%` 只解析**本 tscn** 里的 unique 节点，跨子 tscn 或外部 tscn 一律走对方根上的公开 API，见 [unique-name-only-within-same-tscn.md](unique-name-only-within-same-tscn.md)。
 
 ```gdscript
-@export var label_text: String = "":
+@export var label_text:String="":
 	set(value):
-		label_text = value
-		if not is_node_ready(): await ready
-		%Label.text = value
+		label_text=value
+		if not is_node_ready():await ready
+		%Label.text=value
 ```
 
-`_process` 里读 `%UpperArm`、`%Forearm`、`%Hand`、`%Fingertip`、`%Grip` 也直接用 `%`。
+## 何时才用 `@onready` 缓存
 
-## 何时才 `@onready` 缓存
-
-先用 `%`。量到这里的查找成了性能问题，再改成 `@onready`，进树时解析一次：
+仅在热频代码（如高频 `_process` / `_physics_process`）且确认查找构成性能开销时，才用 `@onready` 缓存本 tscn 的 `%UniqueName`（禁止配合 `get_node("路径")`）：
 
 ```gdscript
-@onready var title_label: Label = %TitleLabel
-
-func _physics_process(_delta: float) -> void:
-	title_label.text = _format_title()
+@onready var title_label:Label=%TitleLabel
+func _physics_process(_delta:float)->void:
+	title_label.text=_format_title()
 ```
 
 ## 常见错误
 
-- 为了少写一次查找，就给 `%` 加上 `@onready`。
-- 还没量到性能问题，就按「热路径」把节点缓存起来。
+- 还没确认性能问题，就习惯性给每个 `%` 都加 `@onready`。
+- 用 `@onready var label=get_node("Label")` 字符串路径。
 
 ## 为什么重要
 
 - `%` 写法短、与 unique 名一致，配错会立刻报错（见 [unique-nodes-no-null-guard.md](unique-nodes-no-null-guard.md)）。
-- 提前缓存增加字段，收益通常没有。
+- 非热路径提前缓存只会增加多余字段，收益几乎为零。

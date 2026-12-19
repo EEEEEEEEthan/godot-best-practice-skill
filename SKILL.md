@@ -24,7 +24,7 @@ GDScript 与 C# 的写法、属性桥接、场景内节点访问。
 
 ## 写法风格（先读）
 
-`.gd` 的缩进、空行、注释与空格只有一个口径，全写在 `guide.md` 里；它**显式覆盖**上游 `entries/style-guide.md` 的第 217（空行）、238（行宽）、391（空白）条。动手前先读：[guide.md](guide.md)
+所有代码（GDScript、C#、Python 等）的缩进、空行、注释与空格统一采用紧凑风格（Tab 缩进、无空行、无注释、尽量不写空格，语法强制的除外），详见 [guide.md](guide.md)；命名、代码顺序与静态类型等见 [entries/style-guide.md](entries/style-guide.md)。
 
 ## 自动化测试最佳实践
 

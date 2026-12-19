@@ -57,6 +57,6 @@ CanvasItem shader 想共享材质时，不要把 `sampler2D` 当作 `instance un
 `preload()` 在解析期隐式加载、制造循环依赖、阻塞延迟加载；资源引用走 `@export` 写进 .tscn，运行时按需 `load()`。
 [entries/avoid-preload.md](entries/avoid-preload.md)
 
-默认不用 `call_deferred()`。先修树结构再用信号；defer 是最后手段。确属例外时，方法名用 `&"method_name"`，并在旁边写明原因。
+默认不用 `call_deferred()`。先修树结构再用信号；defer 是最后手段。确属例外时，方法名用 `&"method_name"`。
 [entries/avoid-call-deferred.md](entries/avoid-call-deferred.md)
 [entries/call-deferred-stringname.md](entries/call-deferred-stringname.md)

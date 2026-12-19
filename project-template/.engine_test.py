@@ -1,77 +1,5 @@
 #!/usr/bin/env python3
-"""用项目里的引擎导出 debug 包并跑测试（.engine.py 只负责定位并下载引擎）。
-
-  python .engine_test.py                          # a 档，等价 --id smoke
-  python .engine_test.py --id-smoke
-  python .engine_test.py --id smoke feature_a
-  python .engine_test.py --id smoke,feature_a
-  python .engine_test.py --id smoke --id feature_a --jobs 1
-  python .engine_test.py --ci                     # b 档，提交 / MR / CI
-  python .engine_test.py --ci --fail-fast --timing
-  python .engine_test.py --full                   # c 档，只给定时任务
-  python .engine_test.py --export --id smoke      # 出包跑（诊断用，见下）
-
-测试分三档，条目上限写死在本文件；最大并发读 project.godot [test] jobs（缺省回退本文件
-TEST_CONFIG_DEFAULTS）；不设单项与整轮时间上限。
-`[test] ignore_warning_pattern` 仍可读：匹配上的 WARNING / USER WARNING 不判红：
-
-a 档（--id）   自测点名：并发取 [test] jobs（--jobs 可覆盖），无单项 / 整轮时间上限。
-               名字可用空格或逗号分隔（--id a,b,c）。点名一项时前台串行跑；点名多项时
-               同样并发、同样受 --jobs 并发上限约束（失败不中断其余项，
-               日志写 <测试名>/<测试名>.log），--jobs 1 可把一批压成一前一后。
-               --id-<名字> 等价于点它一项；不给任何选择时跑 smoke。
-b 档（--ci）   CI 档：跑 tests/ 一层、文件名不以 _ 开头的全部 gd，并发取 [test] jobs
-               （给 --jobs 直接退出 2），无单项 / 整轮时间上限。提交 / MR / CI 都用这一档。
-c 档（--full） 全量档：跑 tests/ 一层全部 gd（含 _ 开头的条目），并发取 [test] jobs
-               （--jobs 可覆盖），无单项 / 整轮时间上限。只给定时任务（每天一次）用，
-               开发自测禁止跑 c 档。
-
---all 已退役：见到它直接退出 2 并指向 --ci / --full。
-工具 / 夹具 / 预览 / 基类与建筑验收辅助脚本一律放 tests/tools/，任何档都不扫描该目录；
-tests/ 一层只放能被 b 档发现的条目（extends TestScriptBase、文件名不以 _ 开头）。
-
-出现错误或警告立刻结束该测试项。b/c 档默认等全部跑完，失败项最后逐条列出，有失败退出码 1；
---fail-fast 则第一个失败就停掉其余测试。
-
-只报结论：全部通过时先打印「测试通过」再打总耗时（--timing 再多打一张逐项耗时表）；失败时才打印错误、
-失败项的日志路径与日志尾部。模板下载、导入、编译、导出与逐项成功的过程输出一律不往终端打。
-
-条目上限 32 对 b/c 档生效，超过直接报错。三档都不设单项 / 整轮时间上限，也没有对应 CLI 开关。
-每个测试进程一结束就把「<测试名> 用时 <秒> 退出码 <码>」记进 timings.csv；全部跑完写明细并只报总计。
-一批里实际跑完的项（跳过不计）若 max - min > max * 0.5，--timing 会提示把各测试项
-耗时规划得尽量接近，以发挥并发优势。
-跑完后若工作区还有未提交的文件（含未跟踪且未被 ignore），打一行收尾说明；
-干净时再查失效的 .uid / .import 伴生文件并全部列出。b/c 档（--ci / --full）写成「ERROR：」并退出 1；
-a 档（不填参数等价 --id smoke，或显式 --id）写成「提示：」、不改退出码，方便开发自测时带着未提交改动跑。
-产物固定放在项目的 .export/test/ 下，可执行文件按项目名命名。每次开跑覆盖同名产物。
-每次运行建一个独立的 .export/.test_<GUID>/：
-测试日志写 <测试名>/<测试名>.log，每个测试的运行目录是 <测试名>/，开跑前清空；user:// 放在包目录的 user_data/<测试名>/，随包删除。
-测试跑完删除整个 .export/test/ 目录，只保留 .test_<GUID>/。
-timings.csv（name,seconds,code,boot_ms）只作明细：seconds 是整个测试进程的墙钟，boot_ms 是
-_test_entry.gd 挂测试节点前的启动段（引擎 + autoload + 主场景），两者相减得到用例本体；
---timing 再把逐项耗时按降序打一张表。
-导入、构建、导出的引擎输出写 .test_<GUID>/export.log，失败时打印日志尾部。
-默认宿主是编辑器可执行文件以项目运行模式直跑（带 editor 特性，不出包）；`--export` 才导出 debug 包
-再在包里跑。出包路径目前只作诊断：实测导出包里内嵌在子场景实例里的节点（例如 ui.tscn 的 %OverviewMap）会整个丢，
-UI 相关条目全红（项目自身的导出问题，与测试脚本无关）。
-导出阶段只看引擎退出码与产物是否存在：引擎自己在着色器/资源上打的 ERROR 由它继续处理，不算导出失败。
-导出直接调引擎，不经 .engine.py 转交：转交层把任何 ERROR 都当成硬错误提前杀掉引擎。
-导出预设按平台选：win32 用 Windows Desktop Test，darwin 用 macOS Desktop Test（.app 目录），
-其余用 Linux Desktop Test。导出产物跨调用不缓存：实测导出只占全量墙钟的 1.8%（6.5s / 359.7s），低于缓存阈值（15%）。
-dotnet=true 时先导入资源、再跑一次 --build-solutions，然后才导出：全新检出既没有 .godot 导入产物
-也没有 C# 程序集和全局类缓存，不先导入引擎起不来，不构建 GDScript 会解析不到 C# 的 [GlobalClass]；
-导出模板也按 mono_export_templates.tpz 下载。
-导出只用 .godot/imported 里已有的导入产物，引擎不会自己导入；全新检出（含每个新 worktree）
-没有这份缓存，所以缓存为空时脚本先跑一次 --import（首次约 30–45s，之后零成本）。
---reimport 强制先重导一遍再导出，用于缓存过期（[engine_host] 版本升过、导入被打断）的情形。
-导入段不计入总计 / 导出毫秒数，失败就退出 1，不带着空缓存去导出。
-测试进程的 user:// 指到各自运行目录下的 user_data：同批并发与两条 b 档同时跑都各一份，夹具表与渲染缓存互不覆盖。
-冷缓存时（首次导入）不要并跑两路 b 档：它们会同时写同一份 .godot。
-Autoload _test_entry.gd 读取 --test=res://....gd，load 后 new() 挂到自己下面。测试不使用 tscn。
-"""
-
 from __future__ import annotations
-
 import argparse
 import contextlib
 import csv
@@ -89,23 +17,16 @@ import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-
 PROJECT = Path(__file__).resolve().parent
 ENGINE = PROJECT / ".engine.py"
 TESTS_DIRECTORY = PROJECT / "tests"
 EXPORT_ROOT = PROJECT / ".export"
 PACKAGE_DIRECTORY_NAME = "test"
-# 导出只认 .godot/imported 里已有的导入产物，不自己导入；全新检出没有这份缓存。
 IMPORT_CACHE_DIRECTORY = PROJECT / ".godot" / "imported"
-# 扫失效 .uid / .import 时跳过的目录；嵌套带 project.godot 的子工程在遍历时另判。
 SKIP_SOURCE_DIRECTORIES = {".git", ".godot", ".export", "node_modules"}
-# 每次运行一个独立的 .test_<GUID>，日志、截图与运行目录不跨次覆盖。
 LOG_DIRECTORY = EXPORT_ROOT / f".test_{uuid.uuid4().hex}"
 EXPORT_LOG_NAME = "export.log"
 DEFAULT_TEST = "smoke"
-# 三档测试：a 点名（--id）、b CI（--ci）、c 全量（--full）。条目上限写死在本文件；
-# 最大并发读 project.godot [test] jobs（缺字段用 TEST_CONFIG_DEFAULTS）；三档都不设时间上限。
-# 忽略警告的正则仍读 [test] ignore_warning_pattern。
 MAX_TESTS = 32
 TEST_CONFIG_DEFAULTS = {
     "jobs": "4",
@@ -114,32 +35,20 @@ TIER_ID_LABEL = "a 档（--id）"
 TIER_CI_LABEL = "b 档（--ci）"
 TIER_FULL_LABEL = "c 档（--full）"
 FULL_DISABLED_HINT = "c 档（--full）只给定时任务用，开发自测请用 --id 或 --ci"
-# --fail-fast 下因前面的测试失败而没跑完的项用这个退出码，不计入失败列表。
 SKIPPED_EXIT_CODE = -1
-# 保留给 run_and_watch 的可选 deadline / timeout_seconds；三档入口不再传入时限。
 TIMEOUT_EXIT_CODE = -2
 TIMINGS_FILE_NAME = "timings.csv"
 TIMEOUT_NOTICE = "测试超时，请精简测试项。禁止修改测试用时。"
 BALANCE_NOTICE = "请合理规划测试项，使每个测试项耗时尽可能相同，以充分发挥并发优势"
-# 并发跑时相邻两个测试进程的启动间隔（秒）：同时启动的 4 个引擎会一起去建 Vulkan swapchain，
-# 显存吃紧的机器上会随机报 VK_ERROR_OUT_OF_HOST_MEMORY。并发数不变，只错开启动。
 LAUNCH_SPACING_SECONDS = 2.0
-# 失败时最多打印多少行日志尾部：错误与中止提示总在尾部。
 LOG_TAIL_LINES = 40
-# _test_entry.gd 在挂测试节点前打一行 TEST_TIMING boot_ms=<毫秒>，用来把每个进程的启动成本
-# 从用例耗时里分出来。这行不带 ERROR/WARNING 前缀，不触发即停判定。
 BOOT_TIMING_PATTERN = re.compile(r"TEST_TIMING boot_ms=(\d+)")
-
-
 def export_preset_name() -> str:
-    """导出预设不能跨平台：Windows 包是 PE，Linux 包是 ELF，macOS 包是 .app 目录。"""
     if sys.platform == "win32":
         return "Windows Desktop Test"
     if sys.platform == "darwin":
         return "macOS Desktop Test"
     return "Linux Desktop Test"
-
-
 OFFENDING_PREFIXES = (
     "SCRIPT ERROR:",
     "ERROR:",
@@ -148,12 +57,9 @@ OFFENDING_PREFIXES = (
     "USER ERROR:",
 )
 WARNING_PREFIXES = ("WARNING:", "USER WARNING:")
-
-
 def load_ignored_warning_pattern(
     config_path: Path = PROJECT / "project.godot",
 ) -> re.Pattern[str] | None:
-    """读 project.godot [test] ignore_warning_pattern；空或缺省表示不额外忽略，非法正则打 WARNING 后当作未配置。"""
     values: dict[str, str] = {"ignore_warning_pattern": ""}
     if config_path.is_file():
         in_section = False
@@ -179,13 +85,8 @@ def load_ignored_warning_pattern(
             file=sys.stderr,
         )
         return None
-
-
 IGNORED_WARNING_PATTERN = load_ignored_warning_pattern()
-
-
 def is_offending(line: str) -> bool:
-    """这一行日志是不是该判红：工程配置的忽略正则先放过，其余按前缀判。"""
     if (
         IGNORED_WARNING_PATTERN is not None
         and line.startswith(WARNING_PREFIXES)
@@ -193,10 +94,7 @@ def is_offending(line: str) -> bool:
     ):
         return False
     return line.startswith(OFFENDING_PREFIXES)
-
-
 def quiet(call):
-    """成功时不输出：prepare_engine 会报「引擎已存在」这类进度，成功路径要静默。"""
     buffer = io.StringIO()
     try:
         with contextlib.redirect_stderr(buffer):
@@ -204,10 +102,7 @@ def quiet(call):
     except Exception:
         sys.stderr.write(buffer.getvalue())
         raise
-
-
 def print_text_tail(text: str, source: str = "", tail_lines: int = LOG_TAIL_LINES) -> None:
-    """只打尾部：失败时最需要看的是最后一屏，完整内容留在日志文件里。"""
     lines = text.splitlines()
     if not lines:
         return
@@ -216,16 +111,11 @@ def print_text_tail(text: str, source: str = "", tail_lines: int = LOG_TAIL_LINE
         print(f"……仅显示最后 {tail_lines} 行{where}", file=sys.stderr)
         lines = lines[-tail_lines:]
     print("\n".join(lines), file=sys.stderr)
-
-
 def print_log_tail(log_path: Path, tail_lines: int = LOG_TAIL_LINES) -> None:
     if log_path.is_file():
         text = log_path.read_text(encoding="utf-8", errors="replace")
         print_text_tail(text, str(log_path), tail_lines)
-
-
 def discover_tests(include_underscored: bool = False) -> dict[str, str]:
-    """只扫 tests/ 一层：b 档跳过 _ 开头的条目，c 档全收；子目录（tests/tools/）永不进档。"""
     found: dict[str, str] = {}
     if not TESTS_DIRECTORY.is_dir():
         return found
@@ -234,10 +124,7 @@ def discover_tests(include_underscored: bool = False) -> dict[str, str]:
             continue
         found[path.stem] = f"res://tests/{path.name}"
     return found
-
-
 def merge_selection(args, tests: dict[str, str]) -> list[str]:
-    """--id 的点名列表（空格或逗号分隔）与旧的 --id-<名字> 开关合并，按给定顺序去重。"""
     ordered: list[str] = []
     for entry in args.ids or []:
         ordered.extend(part.strip() for part in entry.split(",") if part.strip())
@@ -247,10 +134,7 @@ def merge_selection(args, tests: dict[str, str]) -> list[str]:
         if name not in unique:
             unique.append(name)
     return unique
-
-
 def report_unknown_tests(unknown: list[str], tests: dict[str, str]) -> None:
-    """未知 id 逐条报，附相近名，最后给总项数提示。"""
     for name in unknown:
         matches = difflib.get_close_matches(name, tests, n=3)
         hint = "；相近的：{}".format("、".join(matches)) if matches else ""
@@ -259,10 +143,7 @@ def report_unknown_tests(unknown: list[str], tests: dict[str, str]) -> None:
         f"测试共 {len(tests)} 项：--ci 跑 b 档、--full 跑 c 档、--id <名字>... 点名一批",
         file=sys.stderr,
     )
-
-
 def load_test_jobs(engine_module) -> int:
-    """读 project.godot [test] jobs；缺字段用 TEST_CONFIG_DEFAULTS。"""
     values = engine_module.read_config_section("test", TEST_CONFIG_DEFAULTS)
     try:
         jobs = int(values["jobs"])
@@ -271,12 +152,9 @@ def load_test_jobs(engine_module) -> int:
     if jobs < 1:
         raise RuntimeError("project.godot [test] jobs 至少是 1")
     return jobs
-
-
 def main(argv: list[str] | None = None) -> int:
     engine_module = load_engine_module()
     configured_jobs = load_test_jobs(engine_module)
-    # c 档要连 _ 开头的条目也列出来，才能给它们生成 --id-<名字> 与全量列表；其它档只要 b 档可见的。
     raw_arguments = sys.argv[1:] if argv is None else list(argv)
     tests = discover_tests(include_underscored="--full" in raw_arguments)
     parser = argparse.ArgumentParser(description="导出 debug 包并跑三档测试")
@@ -369,14 +247,12 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 2
     if args.full:
-        # 脚本分不清调用者，只能先用提示语 + 文档约束「c 档禁止开发自测」。
         print(FULL_DISABLED_HINT, file=sys.stderr)
     executable = (
         prepare_export_templates(engine_module)
         if args.export
         else quiet(engine_module.prepare_engine)
     )
-    # 全新检出的 .godot 缓存是空的：先导入，再编译 C#，否则引擎起不来也解析不到 [GlobalClass]。
     if not ensure_imported(executable, args.reimport):
         return 1
     if not build_project(engine_module, executable):
@@ -395,9 +271,6 @@ def main(argv: list[str] | None = None) -> int:
         show_timing=args.timing,
         fail_fast=args.fail_fast,
     )
-    # 先冲掉缓冲的测试结论，再做收尾检查：输出被重定向时 stdout 是块缓冲、stderr 不是，
-    # 不冲的话「测试通过」会排在下面的「未提交文件 / 失效 .uid」说明之后。
-    # a 档（含不填参数）打「提示：」、不改退出码；b/c 档打「ERROR：」并写成退出码 1。
     enforce_workspace = args.ci or args.full
     workspace_label = "ERROR" if enforce_workspace else "提示"
     sys.stdout.flush()
@@ -413,10 +286,7 @@ def main(argv: list[str] | None = None) -> int:
         if enforce_workspace:
             return 1
     return result
-
-
 def has_uncommitted_files() -> bool:
-    """工作区是否有未提交或未跟踪且未被 ignore 的文件；不是 git 仓库或没有 git 时当干净。"""
     try:
         completed = subprocess.run(
             ["git", "status", "--porcelain", "--untracked-files=all"],
@@ -431,13 +301,9 @@ def has_uncommitted_files() -> bool:
     if completed.returncode != 0:
         return False
     return any(line.strip() for line in completed.stdout.splitlines())
-
-
 def invalid_godot_sidecars() -> list[str]:
-    """列出失效的 .uid / .import：对应源不存在，或 .import 无法解析出存在的 res:// 源。"""
     stale: list[str] = []
     for root, directories, files in os.walk(PROJECT):
-        # 嵌套的独立 Godot 工程有自己的 res:// 根，按本源目录解析会误报。
         directories[:] = [
             name
             for name in directories
@@ -454,10 +320,7 @@ def invalid_godot_sidecars() -> list[str]:
                 if source is None or not source.exists():
                     stale.append(path.relative_to(PROJECT).as_posix())
     return sorted(stale)
-
-
 def import_source_file(import_file: Path) -> Path | None:
-    """把 .import 里的 source_file 解析回源资产路径；缺字段或不是 res:// 时视为失效。"""
     try:
         text = import_file.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -471,15 +334,11 @@ def import_source_file(import_file: Path) -> Path | None:
             return None
         return PROJECT / value[len("res://") :]
     return None
-
-
 def positive_int(text: str) -> int:
     value = int(text)
     if value < 1:
         raise argparse.ArgumentTypeError("--jobs 至少是 1")
     return value
-
-
 def load_engine_module():
     spec = importlib.util.spec_from_file_location("project_engine", ENGINE)
     if spec is None or spec.loader is None:
@@ -487,8 +346,6 @@ def load_engine_module():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
 def prepare_export_templates(engine_module) -> Path:
     executable = quiet(engine_module.prepare_engine)
     version_result = subprocess.run(
@@ -532,14 +389,7 @@ def prepare_export_templates(engine_module) -> Path:
     if not (templates_directory / "version.txt").is_file():
         raise RuntimeError(f"导出模板缺少 version.txt：{templates_directory}")
     return executable
-
-
 def build_project(engine_module, executable: Path) -> bool:
-    """dotnet 工程先编译 C# 解决方案：全新检出没有 C# 程序集，GDScript 会解析不到 [GlobalClass]。
-
-    不用 .engine.py 转交：构建期引擎会因 C# Autoload 尚未编译而打 ERROR，那是正常现象，
-    转交层会把它当成硬错误提前停掉引擎。这里直接跑引擎，只看程序集有没有产出。
-    """
     if not engine_module.uses_dotnet():
         return True
     completed = subprocess.run(
@@ -559,18 +409,13 @@ def build_project(engine_module, executable: Path) -> bool:
         print_text_tail(completed.stdout + completed.stderr)
         return False
     return True
-
-
 def project_assembly_path(engine_module) -> Path:
-    """[dotnet] project/assembly_name 决定程序集名；缺字段时按 Godot 默认取项目名。"""
     dotnet = engine_module.read_config_section("dotnet", {})
     assembly_name = dotnet.get("project/assembly_name", "").strip()
     if not assembly_name:
         application = engine_module.read_config_section("application", {})
         assembly_name = application.get("config/name", "").strip() or PROJECT.name
     return PROJECT / ".godot" / "mono" / "temp" / "bin" / "Debug" / f"{assembly_name}.dll"
-
-
 def godot_export_templates_directory(template_version: str) -> Path:
     if sys.platform == "win32":
         data_directory = Path(os.environ["APPDATA"]) / "Godot"
@@ -581,22 +426,13 @@ def godot_export_templates_directory(template_version: str) -> Path:
         data_directory = Path(data_home) if data_home else Path.home() / ".local" / "share"
         data_directory = data_directory / "godot"
     return data_directory / "export_templates" / template_version
-
-
 def import_cache_ready() -> bool:
-    """缓存为空的判定只看 .godot/imported 有没有条目：这正是全新检出的样子。"""
     return IMPORT_CACHE_DIRECTORY.is_dir() and any(IMPORT_CACHE_DIRECTORY.iterdir())
-
-
 def ensure_imported(executable: Path, force: bool) -> bool:
-    """缓存为空或 --reimport 时先导入一遍，补不上就是硬失败，不带着空缓存去导出。"""
     if force or not import_cache_ready():
         return import_project(executable)
     return True
-
-
 def import_project(executable: Path) -> bool:
-    """导入段成功时完全静默：干净环境下引擎也会打与测试无关的 ERROR 行。"""
     completed = subprocess.run(
         [str(executable), "--headless", "--path", str(PROJECT), "--import"],
         cwd=PROJECT,
@@ -612,39 +448,24 @@ def import_project(executable: Path) -> bool:
         print_text_tail(completed.stdout + completed.stderr)
         return False
     return True
-
-
 def create_export_directory() -> Path:
-    """测试只跑本平台的包，固定放在 .export/test，跑完整目录删掉。"""
     export_directory = EXPORT_ROOT / PACKAGE_DIRECTORY_NAME
     export_directory.mkdir(parents=True, exist_ok=True)
     return export_directory
-
-
 def export_log_path() -> Path:
     log_path = LOG_DIRECTORY / EXPORT_LOG_NAME
     log_path.parent.mkdir(parents=True, exist_ok=True)
     return log_path
-
-
 def test_log_path(name: str) -> Path:
     log_path = LOG_DIRECTORY / name / f"{name}.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     return log_path
-
-
 def test_run_directory(name: str) -> Path:
-    """每个测试独立的运行目录，开跑前清空，避免上次的 user:// 与截图影响本次。"""
     run_directory = LOG_DIRECTORY / name
     shutil.rmtree(run_directory, ignore_errors=True)
     run_directory.mkdir(parents=True)
     return run_directory
-
-
-# 测试进程的 user:// 根目录落在包目录的 user_data/<测试名> 里：同批 4 个进程各自一份，
-# 夹具表、渲染缓存、存档与偏好不再互相删改；包目录测完整个删除，不会残留 user_data。
 def isolated_user_data_environment(base_directory: Path, name: str) -> dict[str, str]:
-    """每个条目一份 user:// 根：偏好、存档与夹具表互不覆盖（包模式随包删，直跑留在运行目录）。"""
     user_data_directory = base_directory / "user_data" / name
     user_data_directory.mkdir(parents=True, exist_ok=True)
     environment = os.environ.copy()
@@ -655,8 +476,6 @@ def isolated_user_data_environment(base_directory: Path, name: str) -> dict[str,
     else:
         environment["XDG_DATA_HOME"] = str(user_data_directory)
     return environment
-
-
 def run_tests(
     names: list[str],
     tests: dict[str, str],
@@ -678,17 +497,13 @@ def run_tests(
     batch_timed_out = threading.Event()
     batch_timer = None
     if batch_deadline is not None:
-        # 全量上限从导出前就开始算：导出卡住也要能被终止。
         batch_timer = threading.Timer(
             max(0.0, batch_deadline - time.monotonic()),
             lambda: (batch_timed_out.set(), stop_registered(processes, processes_lock)),
         )
         batch_timer.daemon = True
         batch_timer.start()
-
     try:
-        # 默认宿主是编辑器可执行文件（项目运行模式，带 editor 特性）：导出包里内嵌在别的场景里的节点
-        # （例如 ui.tscn 的 %OverviewMap）会丢，UI 相关条目全红，所以出包是可选路径。
         binary = executable
         if exported:
             binary = export_debug(
@@ -704,14 +519,10 @@ def run_tests(
                 print(TIMEOUT_NOTICE, file=sys.stderr)
             print_log_tail(export_log_path())
             return 1
-
         cancel = threading.Event() if concurrent and fail_fast else None
         cancel_lock = threading.Lock()
-        # 4 个引擎同时启动会一起去建 Vulkan swapchain，3~4G 显存的机器会随机报
-        # VK_ERROR_OUT_OF_HOST_MEMORY：并发不变，只把启动时刻按 LAUNCH_SPACING_SECONDS 错开。
         launch_gate = threading.Lock()
         last_launch = [0.0]
-
         def wait_launch_slot() -> None:
             if not concurrent:
                 return
@@ -720,7 +531,6 @@ def run_tests(
                 if delay > 0:
                     time.sleep(delay)
                 last_launch[0] = time.monotonic()
-
         def run_named(name: str) -> tuple[str, float, int, str]:
             run_directory = test_run_directory(name)
             log_path = test_log_path(name)
@@ -756,7 +566,6 @@ def run_tests(
                         cancel.set()
                         stop_registered(processes, processes_lock)
             return name, seconds, code, boot_milliseconds(log_path)
-
         try:
             if concurrent:
                 worker_count = min(jobs, max(len(names), 1))
@@ -773,7 +582,6 @@ def run_tests(
     finally:
         if batch_timer is not None:
             batch_timer.cancel()
-
     total_seconds = time.monotonic() - started
     write_timings(results)
     if show_timing:
@@ -813,22 +621,15 @@ def run_tests(
     if problems:
         print_problem_reports(problems)
         return 1
-    # 全部通过：只报结论与总耗时，过程输出都在 .export/.test_<GUID>/ 里。
     print("测试通过")
     print(f"总计 {total_seconds:.1f}s")
     return 0
-
-
 def print_problem_reports(results: list[tuple[str, float, int, str]]) -> None:
-    """失败项逐个打日志尾部：成功时一个字节都不打，失败时把错误完整交出来。"""
     for name, _seconds, _code, _boot in results:
         log_path = test_log_path(name)
         print(f"—— {name} 日志尾部（{log_path}）——", file=sys.stderr)
         print_log_tail(log_path)
-
-
 def write_timings(results: list[tuple[str, float, int, str]]) -> Path:
-    """本轮每个测试一行的计时明细：seconds 含进程启动与用例本体，boot_ms 只算启动段。"""
     timings_path = LOG_DIRECTORY / TIMINGS_FILE_NAME
     timings_path.parent.mkdir(parents=True, exist_ok=True)
     with timings_path.open("w", encoding="utf-8", newline="") as timings_file:
@@ -837,27 +638,19 @@ def write_timings(results: list[tuple[str, float, int, str]]) -> Path:
         for name, seconds, code, boot_ms in results:
             writer.writerow([name, f"{seconds:.3f}", code, boot_ms])
     return timings_path
-
-
 def executed_seconds(results: list[tuple[str, float, int, str]]) -> list[float]:
-    """只取实际跑完的项：跳过与超时没有可信的用例耗时，不参与均衡性判断。"""
     return [
         seconds
         for _name, seconds, code, _boot in results
         if code not in (SKIPPED_EXIT_CODE, TIMEOUT_EXIT_CODE)
     ]
-
-
 def print_balance_hint(results: list[tuple[str, float, int, str]]) -> None:
-    """最长与最短相差过半时提示重划测试项：并发收益全被最慢的一项吃掉。"""
     seconds = executed_seconds(results)
     if len(seconds) < 2:
         return
     longest = max(seconds)
     if longest - min(seconds) > longest * 0.5:
         print(BALANCE_NOTICE)
-
-
 def print_timing_table(results: list[tuple[str, float, int, str]]) -> None:
     rows = sorted(results, key=lambda result: result[1], reverse=True)
     print(f"{'测试':<34}{'秒':>8}{'启动ms':>10}{'退出码':>8}")
@@ -868,35 +661,24 @@ def print_timing_table(results: list[tuple[str, float, int, str]]) -> None:
         print(
             "启动段中位数 {}ms / 最大 {}ms".format(median(boot_values), boot_values[-1])
         )
-
-
 def median(values: list[int]) -> int:
     middle = len(values) // 2
     if len(values) % 2:
         return values[middle]
     return (values[middle - 1] + values[middle]) // 2
-
-
 def boot_milliseconds(log_path: Path) -> str:
     if not log_path.is_file():
         return ""
     match = BOOT_TIMING_PATTERN.search(log_path.read_text(encoding="utf-8", errors="replace"))
     return match.group(1) if match else ""
-
-
 def export_output_path(export_dir: Path) -> Path:
     if sys.platform == "win32":
         return export_dir / f"{PROJECT.name}.exe"
     if sys.platform == "darwin":
         return export_dir / f"{PROJECT.name}.app"
     return export_dir / PROJECT.name
-
-
 def remove_package_directory(export_directory: Path) -> None:
-    """测完删掉整个包目录，只留 .export/.test_<GUID> 下的日志与运行目录。"""
     shutil.rmtree(export_directory, ignore_errors=True)
-
-
 def export_debug(
     executable: Path,
     export_dir: Path,
@@ -904,7 +686,6 @@ def export_debug(
     processes_lock: threading.Lock | None = None,
     deadline: float | None = None,
 ) -> Path | None:
-    """直接调引擎导出：.engine.py 转交会把导出期的非致命 ERROR 当硬失败杀掉引擎。"""
     export_dir.mkdir(parents=True, exist_ok=True)
     output = export_output_path(export_dir)
     log_path = export_log_path()
@@ -923,7 +704,6 @@ def export_debug(
         processes=processes,
         processes_lock=processes_lock,
         deadline=deadline,
-        # 导出阶段引擎会为着色器/资源打 ERROR 但自己继续，产物照样写出：只认退出码与产物。
         watch_offending=False,
     )
     binary = exported_binary(output)
@@ -932,8 +712,6 @@ def export_debug(
         print(f"导出失败（{reason}），日志：{log_path}", file=sys.stderr)
         return None
     return binary
-
-
 def exported_binary(output: Path) -> Path | None:
     if sys.platform == "win32":
         console = output.with_name(output.stem + ".console.exe")
@@ -944,10 +722,7 @@ def exported_binary(output: Path) -> Path | None:
     if output.is_file():
         return output
     return None
-
-
 def macos_binary(output: Path) -> Path | None:
-    """macOS 导出产物是 .app 目录，可执行文件在 Contents/MacOS/ 下，名字取自 app 名。"""
     if output.is_file():
         return output
     macos_directory = output / "Contents" / "MacOS"
@@ -957,8 +732,6 @@ def macos_binary(output: Path) -> Path | None:
         path for path in macos_directory.iterdir() if path.is_file() and os.access(path, os.X_OK)
     )
     return candidates[0] if candidates else None
-
-
 def launch_command(
     binary: Path,
     scene: str,
@@ -968,7 +741,6 @@ def launch_command(
 ) -> list[str]:
     command = [str(binary), "--audio-driver", "Dummy"]
     if project_mode:
-        # 编辑器可执行文件以项目运行模式直跑脚本：不开编辑器界面、不导出包。
         command.extend(["--path", str(PROJECT)])
     if sys.platform.startswith("linux") and not project_mode:
         command.extend(["--display-driver", "headless"])
@@ -980,11 +752,8 @@ def launch_command(
         ]
     )
     if concurrent_jobs > 1:
-        # 并发跑时墙钟里混着排队：帧预算类断言据此放宽到并发档（见 tests/.readme.txt）。
         command.append(f"--concurrent={concurrent_jobs}")
     return command
-
-
 def run_and_watch(
     command: list[str],
     log_path: Path | None,
@@ -1021,7 +790,6 @@ def run_and_watch(
     timed_out = threading.Event()
     timer = None
     if limit is not None:
-        # 到点强杀进程：没有跳过/延长/关闭超时的开关，只能精简测试项。
         timer = threading.Timer(
             max(0.0, limit - time.monotonic()),
             lambda: (timed_out.set(), stop(process)),
@@ -1029,12 +797,10 @@ def run_and_watch(
         timer.daemon = True
         timer.start()
     log_file = log_path.open("w", encoding="utf-8") if log_path is not None else None
-
     def write_log(text: str) -> None:
         if log_file is not None:
             log_file.write(text)
             log_file.flush()
-
     offending = False
     cancelled = False
     assert process.stdout is not None
@@ -1069,8 +835,6 @@ def run_and_watch(
     if cancelled or (cancel is not None and cancel.is_set()):
         return SKIPPED_EXIT_CODE
     return return_code
-
-
 def register_process(
     process: subprocess.Popen[str],
     processes: list[subprocess.Popen[str]] | None,
@@ -1080,8 +844,6 @@ def register_process(
         return
     with processes_lock:
         processes.append(process)
-
-
 def unregister_process(
     process: subprocess.Popen[str],
     processes: list[subprocess.Popen[str]] | None,
@@ -1092,8 +854,6 @@ def unregister_process(
     with processes_lock:
         if process in processes:
             processes.remove(process)
-
-
 def stop_registered(
     processes: list[subprocess.Popen[str]],
     processes_lock: threading.Lock,
@@ -1102,8 +862,6 @@ def stop_registered(
         running = list(processes)
     for process in running:
         stop(process)
-
-
 def stop(process: subprocess.Popen[str]) -> None:
     if process.poll() is not None:
         return
@@ -1115,7 +873,5 @@ def stop(process: subprocess.Popen[str]) -> None:
         )
     else:
         process.kill()
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

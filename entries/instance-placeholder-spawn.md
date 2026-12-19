@@ -6,13 +6,12 @@
 
 ## 推荐做法
 
-在 `gun.tscn` 等场景里勾选 **Load as Placeholder**，保留 `InstancePlaceholder`；脚本里 `@onready var _bullet_placeholder: InstancePlaceholder = %BulletPlaceHolder`，生成时：
+在 `gun.tscn` 等场景里勾选 **Load as Placeholder**，保留 `InstancePlaceholder`；生成时直接用 `%BulletPlaceHolder`：
 
 ```gdscript
-var spawned := _bullet_placeholder.create_instance() as Bullet  # 默认 replace=false
+var spawned:=%BulletPlaceHolder.create_instance() as Bullet
 remove_child(spawned)
 game.add_child(spawned)
-# 再写 global_position、velocity 等
 ```
 
 `create_instance()` 在 Godot 4 默认 **`replace=false`**：新节点与占位符**同级**，占位符仍在，可连发、循环 `bullets_per_shot` 多次调用。

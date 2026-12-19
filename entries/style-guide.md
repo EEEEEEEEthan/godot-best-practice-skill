@@ -17,65 +17,43 @@
 ```gdscript
 class_name StateMachine
 extends Node
-## 玩家的层级状态机。
-##
-## 初始化状态，并把引擎回调（[method Node._physics_process]、[method Node._unhandled_input]）委托给当前状态。
-
-signal state_changed(previous, new)
-
-@export var initial_state: Node
-var is_active = true:
-	set = set_is_active
-
-@onready var _state = initial_state:
-	set = set_state
-@onready var _state_name = _state.name
-
+signal state_changed(previous,new)
+@export var initial_state:Node
+var is_active:=true:
+	set=set_is_active
+var _state:Node
+var _state_name:String=""
 func _init():
 	add_to_group("state_machine")
-
 func _enter_tree():
 	print("this happens before the ready method!")
-
 func _ready():
 	state_changed.connect(_on_state_changed)
+	set_state(initial_state)
 	_state.enter()
-
 func _unhandled_input(event):
 	_state.unhandled_input(event)
-
 func _physics_process(delta):
 	_state.physics_process(delta)
-
-func transition_to(target_state_path, msg={}):
-	if not has_node(target_state_path):
-		return
-
-	var target_state = get_node(target_state_path)
-	assert(target_state.is_composite == false)
-
+func transition_to(target_state:Node,msg:={}):
+	assert(target_state.is_composite==false)
 	_state.exit()
-	self._state = target_state
+	set_state(target_state)
 	_state.enter(msg)
 	Events.player_state_changed.emit(_state.name)
-
 func set_is_active(value):
-	is_active = value
+	is_active=value
 	set_physics_process(value)
 	set_process_unhandled_input(value)
 	set_block_signals(not value)
-
 func set_state(value):
-	_state = value
-	_state_name = _state.name
-
-func _on_state_changed(previous, new):
+	_state=value
+	_state_name=_state.name
+func _on_state_changed(previous,new):
 	print("state changed")
 	state_changed.emit()
-
 class State:
-	var foo = 0
-
+	var foo:=0
 	func _init():
 		print("Hello!")
 ```
@@ -216,30 +194,11 @@ var array = [1, 2, 3,]
 
 ### 空行
 
-函数与类定义的前后各留 **两行** 空行：
-
-```gdscript
-func heal(amount):
-	health += amount
-	health = min(health, max_health)
-	health_changed.emit(health)
-
-
-func take_damage(amount, effect=null):
-	health -= amount
-	health = max(0, health)
-	health_changed.emit(health)
-```
-
-函数内部用 **一行** 空行分隔逻辑块。
-
-**说明：** 在类参考与文档中的短代码片段里，类与函数之间有时只空一行。
+**不留空行**：文件里不写空行，类、函数与逻辑块之间也不留空行（详见 [guide.md](../guide.md)）。
 
 ### 行宽
 
-单行代码尽量不超过 **100** 个字符。
-
-若可以，尽量压在 **80** 以内，便于小屏阅读或在外部编辑器里并排打开两个脚本，也方便看 diff。
+不设固定行宽，换行只为可读性，不为凑宽度拆行。
 
 ### 一行一句
 
@@ -349,76 +308,24 @@ if foo && bar || !baz:
 	print("condition is true")
 ```
 
-### 注释与空格
+### 注释
 
-普通注释（`#`）与文档注释（`##`）在 `#` 后应有一个空格；**被注释掉的代码**则不要多空格。区域注释（`#region` / `#endregion`）语法固定，**不要**在 `#` 后加空格。
-
-这样便于区分「说明文字」与「临时禁用的代码」。
-
-**推荐：**
-
-```gdscript
-# 这是一条注释。
-#print("这是被注释掉的代码")
-```
-
-**不推荐：**
-
-```gdscript
-#这是一条注释。
-# print("这是被注释掉的代码")
-```
-
-**说明：** 在脚本编辑器中，对选中代码切换注释可按 **Ctrl + K**，会在各行代码前加/删一个 `#`。
-
-长说明尽量**独占一行**；行尾注释只宜很短，通常几个词即可。
-
-**推荐：**
-
-```gdscript
-# 若写成行尾注释会让下一行过长，应像这样单独成行。
-print("Example") # 短注释。
-```
-
-**不推荐：**
-
-```gdscript
-print("Example") # 若写成行尾注释会让本行过长，不推荐。
-```
+**不写注释**：说明性文字写进文档或技能条目，不留在源码里（详见 [guide.md](../guide.md)）。
 
 ### 空白
 
-运算符两侧、逗号后各留 **一个** 空格；字典下标与函数调用里不要多余空格。**单行字典**在 `{` 后与 `}` 前各留一空格，便于与数组 `[]` 区分（不少字体里 `[]` 与 `{}` 容易混）。
-
-**推荐：**
-
-```gdscript
-position.x = 5
-position.y = target_position.y + 10
-dict["key"] = 5
-my_array = [4, 5, 6]
-my_dictionary = { key = "value" }
-print("foo")
-```
-
-**不推荐：**
+**不写多余空格**：符号运算符（`=` `==` `+=` `->` 等）两侧、`(` `[` `{` 之后、`)` `]` `}` 之前、`,` `:` 两侧都不写空格，也不留行尾空白或连续空格；仅词运算符（`and` / `or` / `not` / `in` / `is` / `as` / `await`）之间与续行行首运算符之后留恰好一个空格，字符串内部原样保留（详见 [guide.md](../guide.md)）。
 
 ```gdscript
 position.x=5
-position.y = mpos.y+10
-dict ["key"] = 5
-myarray = [4,5,6]
-my_dictionary = {key = "value"}
-print ("foo")
+position.y=target_position.y+10
+dict["key"]=5
+my_array=[4,5,6]
+my_dictionary={"key":"value"}
+print("foo")
 ```
 
-不要用空格做**竖向对齐**：
-
-```gdscript
-x = 100
-y = 100
-velocity = 500
-```
+不要用空格做**竖向对齐**。
 
 ### 引号
 
@@ -528,16 +435,10 @@ extends Object
 
 ### 类与节点
 
-类名、节点名用 PascalCase：
+类名、节点名与类引用用 PascalCase（资源引用默认走 `@export` 或按需 `load()`，不到万不得已不用 `preload()`）：
 
 ```gdscript
 extends CharacterBody3D
-```
-
-`preload` 等到常量/变量里的**类**也用 PascalCase：
-
-```gdscript
-const Weapon = preload("res://weapon.gd")
 ```
 
 ### 函数与变量
@@ -586,7 +487,7 @@ enum Element {
 }
 ```
 
-每个枚举成员**独占一行**，便于在上方写文档注释，版本 diff 也更干净。
+每个枚举成员**独占一行**，版本 diff 更干净。
 
 **推荐：**
 
@@ -614,17 +515,15 @@ enum Element { EARTH, WATER, AIR, FIRE }
 1. `@tool`、`@icon`、`@static_unload`
 2. `class_name`
 3. `extends`
-4. 文档注释（`##`）
-5. signals
-6. enums
-7. constants
-8. static 变量
-9. `@export` 变量
-10. 其余普通成员变量
-11. `@onready` 变量
-12. `_static_init()`
-13. 其余 static 方法
-14. 覆写的**内置虚方法**：
+4. signals
+5. enums
+6. constants
+7. static 变量
+8. `@export` 变量
+9. 其余普通成员变量
+10. `_static_init()`
+11. 其余 static 方法
+12. 覆写的**内置虚方法**：
 	1. `_init()`
 	2. `_enter_tree()`
 	3. `_ready()`
@@ -657,63 +556,45 @@ enum Element { EARTH, WATER, AIR, FIRE }
 
 然后写 `extends`（若继承内置类型）。
 
-之后可写类的可选 [文档注释](https://docs.godotengine.org/en/4.7/tutorials/scripting/gdscript/gdscript_documentation_comments.html#doc-gdscript-documentation-comments)，说明职责、用法等。
-
 ```gdscript
 @abstract
 class_name MyNode
 extends Node
-## 简要说明类的职责与功能。
-##
-## 脚本能做什么、其他开发者应如何使用等。
 ```
 
 内部类可用**单行**声明：
 
 ```gdscript
-## 简要说明类的职责与功能。
-##
-## 脚本能做什么、其他开发者应如何使用等。
 @abstract class MyNode extends Node:
 	pass
 ```
 
 ### 信号与属性
 
-文档注释之后先写 signal，再写成员变量（属性）。
+类声明之后先写 signal，再写成员变量（属性）。
 
 枚举紧跟 signal，因为可作为其他属性的 `@export` 提示类型。
 
-再依次：常量、`@export`、公开变量、私有变量、`@onready`。
+再依次：常量、`@export`、公开变量、私有变量（本 tscn 子节点默认直接用 `%`，仅热频代码按需 `@onready`，禁止 `get_node()`）。
 
 ```gdscript
 signal player_spawned(position)
-
-enum Job {
+enum Job{
 	KNIGHT,
 	WIZARD,
 	ROGUE,
 	HEALER,
 	SHAMAN,
 }
-
-const MAX_LIVES = 3
-
-@export var job: Job = Job.KNIGHT
-@export var max_health = 50
-@export var attack = 5
-
-var health = max_health:
+const MAX_LIVES:=3
+@export var job:Job=Job.KNIGHT
+@export var max_health:=50
+@export var attack:=5
+var health:=max_health:
 	set(new_health):
-		health = new_health
-
-var _speed = 300.0
-
-@onready var sword = get_node("Sword")
-@onready var gun = get_node("Gun")
+		health=new_health
+var _speed:=300.0
 ```
-
-**说明：** `@onready` 在 `_ready` 之前求值，可用来缓存场景中本类依赖的子节点；上例即此意。
 
 ### 成员变量
 
@@ -744,15 +625,10 @@ func _ready():
 func _unhandled_input(event):
 	_state.unhandled_input(event)
 
-func transition_to(target_state_path, msg={}):
-	if not has_node(target_state_path):
-		return
-
-	var target_state = get_node(target_state_path)
-	assert(target_state.is_composite == false)
-
+func transition_to(target_state:Node,msg:={}):
+	assert(target_state.is_composite==false)
 	_state.exit()
-	self._state = target_state
+	set_state(target_state)
 	_state.enter(msg)
 	Events.player_state_changed.emit(_state.name)
 
@@ -809,26 +685,24 @@ var direction: Vector3 = Vector3(1, 2, 3)
 var value := complex_function()
 ```
 
-有时必须显式标注，否则编译器只能按函数返回的宽类型推断，行为会不符合预期。例如 `get_node()` 在相关场景/文件未载入时无法推断为具体节点类型，应显式写出。
+有时必须显式标注，否则编译器只能按函数返回的宽类型推断，行为会不符合预期。例如 `%LifeBar` 或 `load()` 返回的宽类型，应显式写出具体类型。
 
 **推荐：**
 
 ```gdscript
-@onready var health_bar: ProgressBar = get_node("UI/LifeBar")
+var health_bar:ProgressBar=%LifeBar
 ```
 
 **不推荐：**
 
 ```gdscript
-# 无法推断为 ProgressBar，会退成 Node。
-@onready var health_bar := get_node("UI/LifeBar")
+var health_bar:=%LifeBar
 ```
 
 也可用 `as` 转换返回值，再据此推断变量类型：
 
 ```gdscript
-@onready var health_bar := get_node("UI/LifeBar") as ProgressBar
-# health_bar 的类型为 ProgressBar
+var health_bar:=%LifeBar as ProgressBar
 ```
 
 **说明：** 相对类型标注，这种方式在类型上更「[安全](https://docs.godotengine.org/en/4.7/tutorials/scripting/gdscript/static_typing.html#doc-gdscript-static-typing-safe-lines)」，但若运行时类型不匹配会**静默**变成 `null`，空安全较差，且不一定报错/警告。

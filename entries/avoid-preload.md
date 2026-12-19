@@ -1,8 +1,8 @@
-# 禁止 preload
+# 尽量不用 preload
 
 ## 核心规则
 
-**永远不要用 `preload()`。** 用 `@export` + 编辑器赋值或 `load()` 替代。
+**不到万不得已不要用 `preload()`。** 默认用 `@export` + 编辑器赋值或 `load()` 替代；只有确认没有其它办法、且收益明确时才保留。
 
 ## 为什么
 
@@ -26,4 +26,4 @@
 
 ## 一句话
 
-**资源引用走 @export 写进 .tscn，运行时按需 load()，绝不 preload。**
+**资源引用默认走 @export 写进 .tscn，运行时按需 load()；不到万不得已不 preload。**

@@ -4,7 +4,7 @@ GDScript 与 C#。先读本文件里对应语言的小节；落到具体问题�
 
 ## GDScript
 
-新写的 `.gd` 一律按 [guide.md](guide.md) 写（Tab 缩进、无空行、无 `#` 注释、除词运算符与续行行首运算符外不写空格）。那份是唯一口径，并**显式覆盖** [entries/style-guide.md](entries/style-guide.md) 的第 217（空行）、238（行宽）、391（空白）条；上游那份其余部分照常执行。
+所有代码（GDScript、C#、Python 等）一律按 [guide.md](guide.md) 的紧凑风格写（Tab 缩进、无空行、无注释、尽量不写空格，语法强制的除外）；命名、代码顺序与静态类型等见 [entries/style-guide.md](entries/style-guide.md)。
 
 场景属性桥接（setter-only：先赋值、`await ready` 再写子节点；优先 `%`；getter 可省略；尽量不在 `_ready` 刷 UI）
 [entries/scene-property-setter-bridge.md](entries/scene-property-setter-bridge.md)
@@ -12,7 +12,7 @@ GDScript 与 C#。先读本文件里对应语言的小节；落到具体问题�
 本节点 `ready` 发出时，同场景已声明子节点的 `_ready()` 已经跑完；setter 写法仍以场景属性桥接为准。
 [entries/export-setter-await-ready.md](entries/export-setter-await-ready.md)
 
-访问**本 tscn** 的 unique 子节点直接用 `%`。尽可能不用 `@onready`，除非量到性能问题再缓存。不能跨进子 tscn 或外部 tscn。
+访问**本 tscn** 的 unique 子节点默认直接用 `%`，尽量不用 `@onready`（仅热频代码有性能依据时再缓存）。不能跨进子 tscn 或外部 tscn。
 [entries/onready-cache-percent.md](entries/onready-cache-percent.md)
 [entries/unique-name-only-within-same-tscn.md](entries/unique-name-only-within-same-tscn.md)
 

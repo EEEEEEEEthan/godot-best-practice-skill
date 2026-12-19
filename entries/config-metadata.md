@@ -11,11 +11,9 @@
 ## 推荐写法
 
 ```gdscript
-const META_BULLET_SCENE := "bullet_scene"
-
-func _ready() -> void:
-	var config: Node = get_node("Config")
-	var bullet: PackedScene = config.get_meta(META_BULLET_SCENE) as PackedScene
+const META_BULLET_SCENE:="bullet_scene"
+func _ready()->void:
+	var bullet:PackedScene=%Config.get_meta(META_BULLET_SCENE) as PackedScene
 ```
 
 ## 这样做的好处
