@@ -1,0 +1,19 @@
+config_version=5
+
+[autoload]
+
+TestEntry="*res://tests/tools/_test_entry.gd"
+
+[engine_host]
+
+version="4.8-stable"
+install_directory="~/godots"
+dotnet="false"
+
+[test]
+
+; 三档测试的最大并发；a/c 可用 --jobs 临时覆盖，b 档（--ci）只认这里。
+jobs=4
+; 匹配上的 WARNING / USER WARNING 不判红；ERROR 不受影响。空串表示不额外忽略。
+ignore_warning_pattern=""
+
