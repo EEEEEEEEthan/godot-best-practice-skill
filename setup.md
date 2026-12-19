@@ -7,7 +7,7 @@
 - 是否用 C#/.NET(dotnet)
 
 把本技能的 `project-template/` 拷到仓库根。
-如有文件覆盖,仔细斟酌,有必要时询问用户. 重点是部署一键启动编辑器、一键启动游戏和一键测试,即保障`.engine.py`、`.engine_play.py`和`.engine_test.py`功能通畅.`.engine.py`无参数打开编辑器,有参数时转给引擎;`.engine_play.py`直接启动游戏.
+如有文件覆盖,仔细斟酌,有必要时询问用户. 重点是部署一键启动编辑器和一键测试,即保障`.engine.py`和`.engine_test.py`功能通畅.`.engine.py`无参数打开编辑器,有参数时转给引擎.
 
 ## 编辑器插件：Pull Requests（复制进仓，不用 submodule）
 
